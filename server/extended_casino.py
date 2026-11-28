@@ -25,7 +25,7 @@ CASES = {
     "quantum": {"price": 2500_00, "items": [(0.50, 500_00), (0.30, 1250_00), (0.15, 3750_00), (0.045, 12500_00), (0.005, 125000_00)]},
 }
 SYMBOLS = [
-    # Lower base paytable and substantially rarer bonus tokens.
+    # Lower base paytable and substantially rarer bonus tokens. Line payouts are scaled down another 10x below.
     {"id": "crystal", "weight": 38, "mult": 0.009},
     {"id": "bolt", "weight": 29, "mult": 0.013},
     {"id": "crown", "weight": 17, "mult": 0.020},
@@ -364,7 +364,7 @@ def register_extended_routes(app: FastAPI, pool, current_user):
                 cleared=set()
                 for hit in hits:
                     sym=next(s for s in SYMBOLS if s["id"]==hit["symbol"])
-                    line=int(body.bet_kopecks*sym["mult"]*(hit["length"]-2)*multiplier)
+                    line=int(body.bet_kopecks*sym["mult"]*(hit["length"]-2)*multiplier/10)
                     total_payout+=line
                     for x in range(hit["start"],hit["start"]+hit["length"]):cleared.add((hit["row"],x))
                 # Bonus symbols add to one bounded spin multiplier instead of
