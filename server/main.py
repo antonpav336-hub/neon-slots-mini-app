@@ -27,6 +27,8 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGORITHM = "HS256"
 TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "168"))
 REGISTRATION_BONUS_KOPECKS = int(os.getenv("REGISTRATION_BONUS_KOPECKS", "500000"))
+# Maximum exact integer amount supported by JavaScript Number, stored in kopecks.
+MAX_AMOUNT_KOPECKS = 9_000_000_000_000_000
 ADMIN_ACCOUNT_IDS = {value.strip() for value in os.getenv("ADMIN_ACCOUNT_IDS", "").split(",") if value.strip()}
 
 app = FastAPI(title="NEON WALLET API", version="1.1.0")
@@ -217,7 +219,7 @@ def initialize_database() -> None:
             request_key VARCHAR(64) NOT NULL,
             game VARCHAR(16) NOT NULL CHECK (game IN ('dice','hilo','baccarat','tower')),
             choice VARCHAR(16) NOT NULL,
-            bet_kopecks BIGINT NOT NULL CHECK (bet_kopecks > 0 AND bet_kopecks <= 100000000000),
+            bet_kopecks BIGINT NOT NULL CHECK (bet_kopecks > 0 AND bet_kopecks <= 9000000000000000),
             result JSONB NOT NULL,
             won BOOLEAN NOT NULL,
             multiplier NUMERIC(12,4) NOT NULL CHECK (multiplier >= 0),
@@ -284,13 +286,13 @@ class LoginRequest(BaseModel):
 
 class TransferRequest(BaseModel):
     recipient_account_id: str = Field(min_length=6, max_length=12, pattern=r"^[0-9]+$")
-    amount_kopecks: int = Field(gt=0, le=100_000_000)
+    amount_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     description: str = Field(default="Перевод", min_length=1, max_length=140)
 
 
 class AdminCreditRequest(BaseModel):
     account_id: str = Field(min_length=6, max_length=12, pattern=r"^[0-9]+$")
-    amount_kopecks: int = Field(gt=0, le=100_000_000_000)
+    amount_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     description: str = Field(default="Административное пополнение", min_length=1, max_length=140)
     request_key: str = Field(min_length=16, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
 
@@ -364,7 +366,7 @@ def admin_panel():
 <div class="user hidden" id="userCard"><div class="row"><div><strong id="userName"></strong><div class="muted" id="userEmail"></div><div class="muted" id="userId"></div></div><span id="userStatus" class="pill">АКТИВЕН</span></div>
 <div class="grid" style="margin-top:13px"><div class="stat"><small>Основной кошелёк</small><strong id="userBalance">—</strong></div><div class="stat"><small>Казино</small><strong id="casinoBalance">—</strong></div><div class="stat"><small>Регистрация</small><strong id="createdAt" style="font-size:14px">—</strong></div></div>
 <div id="banInfo" class="muted dangerText hidden"></div>
-<div class="split"><div><h2 style="margin-top:17px">Административное зачисление</h2><div class="field"><label>Сумма, виртуальные ₽</label><input id="amount" type="number" min=".01" max="1000000000" step=".01" placeholder="1000"></div><div class="field"><label>Комментарий</label><input id="reason" maxlength="140" value="Административное пополнение"></div><button id="creditBtn">Зачислить на основной баланс</button><div class="status" id="creditStatus"></div></div>
+<div class="split"><div><h2 style="margin-top:17px">Административное зачисление</h2><div class="field"><label>Сумма, виртуальные ₽</label><input id="amount" type="number" min=".01" max="90000000000000" step=".01" placeholder="1000"></div><div class="field"><label>Комментарий</label><input id="reason" maxlength="140" value="Административное пополнение"></div><button id="creditBtn">Зачислить на основной баланс</button><div class="status" id="creditStatus"></div></div>
 <div><h2 style="margin-top:17px">Безопасность аккаунта</h2><div class="field"><label>Причина блокировки</label><input id="banReason" maxlength="240" placeholder="Причина бана"></div><button class="danger" id="banBtn">Заблокировать аккаунт</button><button class="good hidden" id="unbanBtn">Разблокировать аккаунт</button><div class="status" id="banStatus"></div></div></div>
 <h2 style="margin-top:18px">Последние операции пользователя</h2><div class="tablewrap"><table><thead><tr><th>Дата</th><th>Тип</th><th>Сумма</th><th>Описание</th></tr></thead><tbody id="userTx"></tbody></table></div></div></section>
 <section class="panel hidden" id="transactionsTab"><div class="row"><h2>Журнал операций</h2><button class="secondary" id="txRefresh">Обновить</button></div><div class="split"><div class="field"><label>Поиск по ID / email / описанию</label><input id="txQuery" placeholder="Поиск"></div><div class="field"><label>Тип операции</label><select id="txKind"><option value="">Все типы</option><option>transfer</option><option>admin_credit</option><option>casino_deposit</option><option>casino_withdraw</option></select></div></div><button id="txSearch">Применить фильтр</button><div class="tablewrap"><table><thead><tr><th>Дата</th><th>Тип</th><th>Отправитель</th><th>Получатель</th><th>Сумма</th><th>Комментарий</th></tr></thead><tbody id="txRows"></tbody></table></div></section>
@@ -386,7 +388,7 @@ async function loadUser(){const q=$("accountId").value.trim();if(!q)throw new Er
 $("loginBtn").onclick=async()=>{const b=$("loginBtn");b.disabled=true;try{const r=await fetch("/v1/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value})});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Не удалось войти");token=d.access_token;sessionStorage.setItem("neon_admin_token",token);$("password").value="";await api("/v1/admin/me");showAdmin()}catch(e){token="";sessionStorage.removeItem("neon_admin_token");status("loginStatus",e.message,"error")}finally{b.disabled=false}};
 $("logoutBtn").onclick=()=>{token="";sessionStorage.removeItem("neon_admin_token");selected=null;showLogin()};
 $("searchBtn").onclick=async()=>{try{await loadUser();status("searchStatus","Аккаунт загружен","ok")}catch(e){$("userCard").classList.add("hidden");status("searchStatus",e.message,"error")}};
-$("creditBtn").onclick=async()=>{if(!selected)return;const amount=Number($("amount").value);if(!Number.isFinite(amount)||amount<=0||amount>1000000000)return status("creditStatus","Сумма должна быть от 0,01 до 1 000 000 000 ₽","error");if(!confirm("Зачислить "+amount+" ₽ аккаунту "+selected.account_id+"?"))return;try{const r=await api("/v1/admin/wallet/credit",{method:"POST",body:JSON.stringify({account_id:selected.account_id,amount_kopecks:Math.round(amount*100),description:$("reason").value.trim()||"Административное пополнение",request_key:crypto.randomUUID().replaceAll("-","")})});status("creditStatus","Зачислено "+money(r.amount_kopecks),"ok");await loadUser();await refreshAll()}catch(e){status("creditStatus",e.message,"error")}};
+$("creditBtn").onclick=async()=>{if(!selected)return;const amount=Number($("amount").value);if(!Number.isFinite(amount)||amount<=0||amount>90000000000000)return status("creditStatus","Сумма должна быть от 0,01 до 90 000 000 000 000 ₽","error");if(!confirm("Зачислить "+amount+" ₽ аккаунту "+selected.account_id+"?"))return;try{const r=await api("/v1/admin/wallet/credit",{method:"POST",body:JSON.stringify({account_id:selected.account_id,amount_kopecks:Math.round(amount*100),description:$("reason").value.trim()||"Административное пополнение",request_key:crypto.randomUUID().replaceAll("-","")})});status("creditStatus","Зачислено "+money(r.amount_kopecks),"ok");await loadUser();await refreshAll()}catch(e){status("creditStatus",e.message,"error")}};
 $("banBtn").onclick=async()=>{if(!selected)return;const reason=$("banReason").value.trim();if(!reason)return status("banStatus","Укажи причину блокировки","error");if(!confirm("Заблокировать аккаунт "+selected.account_id+"? Пользователь не сможет войти."))return;try{await api("/v1/admin/users/ban",{method:"POST",body:JSON.stringify({account_id:selected.account_id,reason})});status("banStatus","Аккаунт заблокирован","ok");await loadUser();await refreshAll()}catch(e){status("banStatus",e.message,"error")}};
 $("unbanBtn").onclick=async()=>{if(!selected||!confirm("Разблокировать аккаунт "+selected.account_id+"?"))return;try{await api("/v1/admin/users/"+encodeURIComponent(selected.account_id)+"/unban",{method:"POST"});status("banStatus","Аккаунт разблокирован","ok");await loadUser();await refreshAll()}catch(e){status("banStatus",e.message,"error")}};
 $("refreshBtn").onclick=refreshAll;$("txRefresh").onclick=loadTx;$("txSearch").onclick=loadTx;$("auditRefresh").onclick=loadAudit;
@@ -717,12 +719,12 @@ def wallet(user: User):
     }
 
 class CasinoWithdrawRequest(BaseModel):
-    amount_kopecks: int = Field(gt=0, le=100_000_000_000)
+    amount_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     request_key: str = Field(min_length=16, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
 class CasinoDepositCreateRequest(BaseModel):
-    amount_kopecks: int = Field(gt=0, le=100_000_000_000)
+    amount_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
 
 
 @app.get("/v1/casino/wallet")
@@ -830,7 +832,7 @@ def get_casino_deposit_request(request_id: str, user: User):
 
 
 class CrashStartRequest(BaseModel):
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
 
 
 def crash_multiplier_for_elapsed(started_at: datetime) -> float:
@@ -1043,13 +1045,13 @@ def crash_history(user: User, limit: int = 8):
 
 class InstantGameRequest(BaseModel):
     game: str = Field(pattern=r"^(dice|hilo|baccarat|tower)$")
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     choice: str = Field(min_length=1, max_length=16)
     request_key: str = Field(min_length=16, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
 class PlinkoDropRequest(BaseModel):
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     request_key: str = Field(min_length=16, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
@@ -1057,7 +1059,7 @@ PLINKO_MULTIPLIERS = [8.00, 4.00, 2.00, 1.40, 1.10, 0.80, 0.50, 0.80, 1.10, 1.40
 
 
 class MinesStartRequest(BaseModel):
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
     mine_count: int = Field(ge=1, le=24)
 
 
@@ -1265,7 +1267,7 @@ def mines_history(user: User, limit: int = 10):
 
 
 class LadderStartRequest(BaseModel):
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
 
 
 class LadderPickRequest(BaseModel):
@@ -1458,7 +1460,7 @@ def ladder_history(user: User, limit: int = 10):
 
 
 class BlackjackStartRequest(BaseModel):
-    bet_kopecks: int = Field(gt=0, le=100_000_000_000)
+    bet_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
 
 
 class BlackjackActionRequest(BaseModel):
@@ -1714,7 +1716,7 @@ def blackjack_history(user: User, limit: int = 10):
 class RouletteBetRequest(BaseModel):
     selection: str = Field(pattern=r"^(number|color|parity|half|dozen|column)$")
     value: str = Field(min_length=1, max_length=8)
-    amount_kopecks: int = Field(gt=0, le=100_000_000_000)
+    amount_kopecks: int = Field(gt=0, le=MAX_AMOUNT_KOPECKS)
 
 
 class RouletteSpinRequest(BaseModel):
@@ -1755,7 +1757,7 @@ def roulette_bet_wins(bet: RouletteBetRequest, number: int) -> tuple[bool, int]:
 @app.post("/v1/casino/roulette/spin", status_code=201)
 def spin_roulette(body: RouletteSpinRequest, user: User):
     total_bet = sum(bet.amount_kopecks for bet in body.bets)
-    if total_bet > 100_000_000_000:
+    if total_bet > MAX_AMOUNT_KOPECKS:
         raise HTTPException(status_code=422, detail="Общая сумма ставок не может превышать 1 000 000 000 ₽")
     stored_bets = [bet.model_dump() for bet in body.bets]
     with pool.connection() as conn:
