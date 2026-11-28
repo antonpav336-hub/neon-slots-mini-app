@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 
-MAX_BET = 100_000_000_000
+MAX_BET = 9_000_000_000_000_000
 MAX_PAYOUT = 9_000_000_000_000_000
 # Hard ceiling for one NEON SLOTS spin: a single result can never pay more
 # than five times the accepted stake, regardless of cascades or bonus tokens.
@@ -86,7 +86,7 @@ def initialize_extended_games(pool):
           id UUID PRIMARY KEY,
           user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           game VARCHAR(16) NOT NULL CHECK (game IN ('hilo','tower')),
-          bet_kopecks BIGINT NOT NULL CHECK (bet_kopecks > 0 AND bet_kopecks <= 100000000000),
+          bet_kopecks BIGINT NOT NULL CHECK (bet_kopecks > 0 AND bet_kopecks <= 9000000000000000),
           state JSONB NOT NULL,
           status VARCHAR(16) NOT NULL CHECK (status IN ('active','won','lost','cashed_out')),
           payout_kopecks BIGINT NOT NULL DEFAULT 0 CHECK (payout_kopecks >= 0),
@@ -117,6 +117,11 @@ def initialize_extended_games(pool):
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           UNIQUE(user_id, request_key)
         );
+        ALTER TABLE casino_extended_rounds
+          DROP CONSTRAINT IF EXISTS casino_extended_rounds_bet_kopecks_check;
+        ALTER TABLE casino_extended_rounds
+          ADD CONSTRAINT casino_extended_rounds_bet_kopecks_check
+          CHECK (bet_kopecks > 0 AND bet_kopecks <= 9000000000000000);
         CREATE TABLE IF NOT EXISTS casino_slot_spins (
           id UUID PRIMARY KEY,
           user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
