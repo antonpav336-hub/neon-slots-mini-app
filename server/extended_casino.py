@@ -17,7 +17,7 @@ MAX_BET = 100_000_000_000
 MAX_PAYOUT = 9_000_000_000_000_000
 # Hard ceiling for one NEON SLOTS spin: a single result can never pay more
 # than five times the accepted stake, regardless of cascades or bonus tokens.
-MAX_SLOT_WIN_MULTIPLIER = 5
+MAX_SLOT_WIN_MULTIPLIER = 0.5
 MAX_SLOT_CASCADES = 4
 CASES = {
     "neon": {"price": 100_00, "items": [(0.55, 25_00), (0.28, 50_00), (0.12, 100_00), (0.045, 500_00), (0.005, 5000_00)]},
@@ -26,11 +26,11 @@ CASES = {
 }
 SYMBOLS = [
     # Lower base paytable and substantially rarer bonus tokens.
-    {"id": "crystal", "weight": 38, "mult": 0.09},
-    {"id": "bolt", "weight": 29, "mult": 0.13},
-    {"id": "crown", "weight": 17, "mult": 0.20},
-    {"id": "gem", "weight": 8, "mult": 0.31},
-    {"id": "wild", "weight": 2, "mult": 0.50},
+    {"id": "crystal", "weight": 38, "mult": 0.009},
+    {"id": "bolt", "weight": 29, "mult": 0.013},
+    {"id": "crown", "weight": 17, "mult": 0.020},
+    {"id": "gem", "weight": 8, "mult": 0.031},
+    {"id": "wild", "weight": 2, "mult": 0.050},
     {"id": "x2", "weight": 5, "mult": 0.0},
     {"id": "x5", "weight": 1, "mult": 0.0},
 ]
