@@ -21,9 +21,9 @@ class ExtendedCasinoConfigurationTests(unittest.TestCase):
         self.assertTrue(all(item["weight"] > 0 for item in SYMBOLS))
 
     def test_slot_has_a_hard_per_spin_payout_cap(self):
-        self.assertEqual(MAX_SLOT_WIN_MULTIPLIER, 5)
+        self.assertEqual(MAX_SLOT_WIN_MULTIPLIER, 0.5)
         self.assertEqual(MAX_SLOT_CASCADES, 4)
-        self.assertLessEqual(max(item["mult"] for item in SYMBOLS), 0.50)
+        self.assertLessEqual(max(item["mult"] for item in SYMBOLS), 0.05)
         self.assertEqual(sum(item["weight"] for item in SYMBOLS), 100)
 
     def test_limits_match_one_billion_virtual_rubles(self):
