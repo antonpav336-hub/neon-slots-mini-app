@@ -15,19 +15,24 @@ from psycopg.types.json import Jsonb
 
 MAX_BET = 100_000_000_000
 MAX_PAYOUT = 9_000_000_000_000_000
+# Hard ceiling for one NEON SLOTS spin: a single result can never pay more
+# than five times the accepted stake, regardless of cascades or bonus tokens.
+MAX_SLOT_WIN_MULTIPLIER = 5
+MAX_SLOT_CASCADES = 4
 CASES = {
     "neon": {"price": 100_00, "items": [(0.55, 25_00), (0.28, 50_00), (0.12, 100_00), (0.045, 500_00), (0.005, 5000_00)]},
     "cyber": {"price": 500_00, "items": [(0.50, 100_00), (0.30, 250_00), (0.15, 750_00), (0.045, 2500_00), (0.005, 25000_00)]},
     "quantum": {"price": 2500_00, "items": [(0.50, 500_00), (0.30, 1250_00), (0.15, 3750_00), (0.045, 12500_00), (0.005, 125000_00)]},
 }
 SYMBOLS = [
-    {"id": "crystal", "weight": 30, "mult": 0.35},
-    {"id": "bolt", "weight": 25, "mult": 0.50},
-    {"id": "crown", "weight": 15, "mult": 0.85},
-    {"id": "gem", "weight": 12, "mult": 1.20},
-    {"id": "wild", "weight": 5, "mult": 2.00},
-    {"id": "x2", "weight": 8, "mult": 0.0},
-    {"id": "x5", "weight": 5, "mult": 0.0},
+    # Lower base paytable and substantially rarer bonus tokens.
+    {"id": "crystal", "weight": 38, "mult": 0.09},
+    {"id": "bolt", "weight": 29, "mult": 0.13},
+    {"id": "crown", "weight": 17, "mult": 0.20},
+    {"id": "gem", "weight": 8, "mult": 0.31},
+    {"id": "wild", "weight": 2, "mult": 0.50},
+    {"id": "x2", "weight": 5, "mult": 0.0},
+    {"id": "x5", "weight": 1, "mult": 0.0},
 ]
 
 
@@ -345,7 +350,7 @@ def register_extended_routes(app: FastAPI, pool, current_user):
                 return "crystal"
             grid=[[symbol() for _ in range(6)] for _ in range(6)]
             cascades=[];total_payout=0;multiplier=1
-            for cascade_index in range(5):
+            for cascade_index in range(MAX_SLOT_CASCADES):
                 hits=[]
                 for y,row_symbols in enumerate(grid):
                     x=0
@@ -362,22 +367,24 @@ def register_extended_routes(app: FastAPI, pool, current_user):
                     line=int(body.bet_kopecks*sym["mult"]*(hit["length"]-2)*multiplier)
                     total_payout+=line
                     for x in range(hit["start"],hit["start"]+hit["length"]):cleared.add((hit["row"],x))
-                bonus_multiplier=1
+                # Bonus symbols add to one bounded spin multiplier instead of
+                # multiplying one another and then compounding on every cascade.
+                bonus_points=0
                 for y in range(6):
                     for x in range(6):
                         token=grid[y][x]
                         if token in ("x2","x5"):
-                            bonus_multiplier*=2 if token=="x2" else 5
+                            bonus_points += 1 if token=="x2" else 4
                             cleared.add((y,x))
-                multiplier=min(multiplier*bonus_multiplier,25)
-                cascades.append({"index":cascade_index+1,"wins":hits,"cleared":len(cleared),"multiplier":multiplier,"bonus_multiplier":bonus_multiplier})
+                multiplier=min(multiplier+bonus_points,MAX_SLOT_WIN_MULTIPLIER)
+                cascades.append({"index":cascade_index+1,"wins":hits,"cleared":len(cleared),"multiplier":multiplier,"bonus_multiplier":multiplier})
                 for x in range(6):
                     remaining=[grid[y][x] for y in range(6) if (y,x) not in cleared]
                     refill=[symbol() for _ in range(6-len(remaining))]
                     col=refill+remaining
                     for y in range(6):grid[y][x]=col[y]
-                multiplier=min(multiplier*1.5,10)
-            total_payout=min(MAX_PAYOUT,total_payout);_credit(conn,user["id"],total_payout)
+            payout_cap=min(MAX_PAYOUT,body.bet_kopecks*MAX_SLOT_WIN_MULTIPLIER)
+            total_payout=min(payout_cap,total_payout);_credit(conn,user["id"],total_payout)
             result={"spin_id":str(uuid.uuid4()),"grid":grid,"cascades":cascades,"bet_kopecks":body.bet_kopecks,"payout_kopecks":total_payout,"win":total_payout>body.bet_kopecks}
             conn.execute("INSERT INTO casino_slot_spins(id,user_id,bet_kopecks,grid,cascades,payout_kopecks,request_key) VALUES (%s,%s,%s,%s,%s,%s,%s)",(result["spin_id"],user["id"],body.bet_kopecks,Jsonb(grid),Jsonb(cascades),total_payout,body.request_key))
             _remember(conn,user["id"],body.request_key,"slot_spin",result);return result
