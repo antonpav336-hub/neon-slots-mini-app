@@ -227,6 +227,11 @@ def initialize_database() -> None:
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE(user_id, request_key)
         );
+        ALTER TABLE casino_instant_rounds
+            DROP CONSTRAINT IF EXISTS casino_instant_rounds_bet_kopecks_check;
+        ALTER TABLE casino_instant_rounds
+            ADD CONSTRAINT casino_instant_rounds_bet_kopecks_check
+            CHECK (bet_kopecks > 0 AND bet_kopecks <= 9000000000000000);
         CREATE INDEX IF NOT EXISTS casino_instant_user_history_idx
             ON casino_instant_rounds(user_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS casino_roulette_rounds (
