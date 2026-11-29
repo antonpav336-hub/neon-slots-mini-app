@@ -472,7 +472,7 @@ $("refreshBtn").onclick=refreshAll;$("txRefresh").onclick=loadTx;$("txSearch").o
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));["accounts","transactions","audit"].forEach(t=>$(t+"Tab").classList.toggle("hidden",t!==b.dataset.tab));window.scrollTo({top:0,behavior:"smooth"});if(b.dataset.tab==="transactions")loadTx();if(b.dataset.tab==="audit")loadAudit()});
 async function verify(){if(!token)return showLogin();try{await api("/v1/admin/me");showAdmin()}catch{token="";sessionStorage.removeItem("neon_admin_token");showLogin()}}verify();
 </script></body></html>
-""")
+""", headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
 
 
 class AdminBanRequest(BaseModel):
