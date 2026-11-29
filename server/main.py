@@ -353,6 +353,38 @@ def public_user(user: dict) -> dict:
     }
 
 
+@app.get("/v1/users")
+def wallet_users(
+    user: User,
+    q: str = Query("", max_length=32),
+    limit: int = Query(100, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=1000000),
+):
+    """Return a minimal public directory for authenticated NEON wallet users."""
+    search = q.strip()
+    pattern = f"%{search}%"
+    with pool.connection() as conn:
+        rows = conn.execute(
+            """SELECT account_id, username
+               FROM users
+               WHERE id <> %s
+                 AND banned_at IS NULL
+                 AND (%s = '' OR username ILIKE %s OR account_id ILIKE %s)
+               ORDER BY username ASC, account_id ASC
+               LIMIT %s OFFSET %s""",
+            (user["id"], search, pattern, pattern, limit + 1, offset),
+        ).fetchall()
+    has_more = len(rows) > limit
+    return {
+        "items": [
+            {"account_id": row["account_id"], "username": row["username"]}
+            for row in rows[:limit]
+        ],
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
+    }
+
+
 @app.get("/admin", response_class=HTMLResponse)
 def admin_panel():
     return HTMLResponse(r"""
@@ -2403,7 +2435,8 @@ def transactions(user: User, limit: int = 50):
     with pool.connection() as conn:
         rows = conn.execute(
             """SELECT t.id, t.kind, t.description, t.amount_kopecks, t.created_at,
-                      s.account_id AS sender_account_id, r.account_id AS recipient_account_id
+                      s.account_id AS sender_account_id, s.username AS sender_username,
+                      r.account_id AS recipient_account_id, r.username AS recipient_username
                FROM transactions t
                LEFT JOIN users s ON s.id = t.sender_user_id
                LEFT JOIN users r ON r.id = t.recipient_user_id
@@ -2415,7 +2448,9 @@ def transactions(user: User, limit: int = 50):
         "id": str(row["id"]), "kind": row["kind"], "description": row["description"],
         "amount_kopecks": row["amount_kopecks"], "created_at": row["created_at"].isoformat(),
         "sender_account_id": row["sender_account_id"],
+        "sender_username": row["sender_username"],
         "recipient_account_id": row["recipient_account_id"],
+        "recipient_username": row["recipient_username"],
     } for row in rows]}
 
 
